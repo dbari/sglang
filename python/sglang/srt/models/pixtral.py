@@ -83,12 +83,14 @@ class PixtralForConditionalGeneration(nn.Module):
         super().__init__()
         self.config = config
         dataclass_fields = {field.name for field in fields(VisionEncoderArgs)}
-        vision_args = {
-            key: value
-            for key, value in self.config.vision_config.to_dict().items()
-            if key in dataclass_fields
-        }
 
+        # Handle nested rope_parameters
+        vision_config_dict = self.config.vision_config.to_dict()
+        rope_parameters = vision_config_dict.pop("rope_parameters")
+        rope_parameters = rope_parameters or {}
+        vision_config_dict.update(rope_parameters)
+
+        vision_args = {key: value for key, value in vision_config_dict.items() if key in dataclass_fields}
         self.vision_args = VisionEncoderArgs(**vision_args)
 
         self.language_model = MistralLarge3ForCausalLM(
