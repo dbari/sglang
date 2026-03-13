@@ -1783,6 +1783,12 @@ class ModelRunner(ModelRunnerKVCacheMixin):
             get_global_server_args().prefill_attention_backend,
             get_global_server_args().decode_attention_backend,
         ) = (self.prefill_attention_backend_str, self.decode_attention_backend_str)
+        logger.info(
+            "Attention backend: %s (prefill=%s, decode=%s)",
+            self.server_args.attention_backend,
+            self.prefill_attention_backend_str,
+            self.decode_attention_backend_str,
+        )
         return attn_backend
 
     def _get_attention_backend_from_str(

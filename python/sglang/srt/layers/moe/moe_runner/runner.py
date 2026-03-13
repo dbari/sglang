@@ -25,9 +25,19 @@ logger = logging.getLogger(__name__)
 
 class MoeRunner:
 
+    _logged_backends: set = set()
+
     def __init__(self, runner_backend: MoeRunnerBackend, config: MoeRunnerConfig):
         self.runner_backend = runner_backend
         self.config = config
+
+        if runner_backend.value not in MoeRunner._logged_backends:
+            MoeRunner._logged_backends.add(runner_backend.value)
+            logger.info(
+                "MoE runner resolved backend: %s (layer_id=%s)",
+                runner_backend.value,
+                config.layer_id,
+            )
 
         self.fused_func = None
 
