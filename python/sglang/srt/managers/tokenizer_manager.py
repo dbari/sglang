@@ -307,6 +307,52 @@ class TokenizerManager(TokenizerCommunicatorMixin, TokenizerManagerMultiItemMixi
         else:
             self.async_dynamic_batch_tokenizer = None
 
+        self._should_prepend_bos = self._detect_missing_bos()
+
+    def _detect_missing_bos(self) -> bool:
+        """Detect tokenizers that declare a bos_token but don't prepend it during encoding.
+
+        Some tokenizers (e.g. Mistral Tekken with a ByteLevel post-processor)
+        define bos_token / bos_token_id in their config yet never actually insert
+        BOS when encoding text.  For the completions endpoint the framework must
+        compensate, because there is no chat template to inject BOS.
+        """
+        if self.tokenizer is None:
+            return False
+        bos_id = getattr(self.tokenizer, "bos_token_id", None)
+        if bos_id is None:
+            return False
+        try:
+            test_ids = self.tokenizer.encode("test")
+        except Exception:
+            return False
+        should_prepend = len(test_ids) > 0 and test_ids[0] != bos_id
+        if should_prepend:
+            logger.info(
+                "Tokenizer declares bos_token_id=%d but does not prepend it "
+                "during encoding. BOS will be automatically prepended for "
+                "text inputs that do not already start with it.",
+                bos_id,
+            )
+        return should_prepend
+
+    def _maybe_prepend_bos(
+        self, input_ids: Union[List[int], List[List[int]]]
+    ) -> Union[List[int], List[List[int]]]:
+        """Prepend bos_token_id when the tokenizer is known to omit it."""
+        if not self._should_prepend_bos:
+            return input_ids
+        bos_id = self.tokenizer.bos_token_id
+        if isinstance(input_ids, list) and len(input_ids) > 0:
+            if isinstance(input_ids[0], list):
+                return [
+                    [bos_id] + ids if not ids or ids[0] != bos_id else ids
+                    for ids in input_ids
+                ]
+            if input_ids[0] != bos_id:
+                return [bos_id] + input_ids
+        return input_ids
+
     def init_ipc_channels(self, port_args: PortArgs):
         context = zmq.asyncio.Context(2)
         self.recv_from_detokenizer = get_zmq_socket(
@@ -705,6 +751,7 @@ class TokenizerManager(TokenizerCommunicatorMixin, TokenizerManagerMultiItemMixi
                 input_ids, token_type_ids = await self._tokenize_texts(
                     input_text, is_cross_encoder_request
                 )
+                input_ids = self._maybe_prepend_bos(input_ids)
 
         if self.mm_processor and obj.contains_mm_input():
             if obj.image_data is not None and not isinstance(obj.image_data, list):
