@@ -1254,6 +1254,10 @@ class OpenAIServingChat(OpenAIServingBase):
                 not request.chat_template_kwargs
                 or request.chat_template_kwargs.get("enable_thinking") is not False
             )
+        if self.reasoning_parser in ["mistral"]:
+            # Mistral v15+ models only reason when reasoning_effort is explicitly
+            # set to a value other than None/"none" (typically "high").
+            return request.reasoning_effort is not None and request.reasoning_effort != "none"
         return True  # default
 
     async def _process_tool_call_stream(
